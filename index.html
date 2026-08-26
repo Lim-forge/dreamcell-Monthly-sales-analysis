@@ -85,10 +85,12 @@ input[type=file]{display:none;}
 .chcard.amt{border-color:#FFE5B4;background:#FFFBF3;}
 .chcard.cost{border-color:#FFD4CC;background:#FFF8F6;}
 .chcard.manual{border-color:#D6D0FA;background:#FBFAFF;}
+.chcard.missing{border-color:#FFC2C2;background:#FFF5F5;}
 .chcard-icon{flex-shrink:0;width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;}
 .chcard.amt .chcard-icon{background:#FFF4E0;color:#C77700;}
 .chcard.cost .chcard-icon{background:#FFEEEA;color:#C7362B;}
 .chcard.manual .chcard-icon{background:#F0EDFC;color:#7C6FE0;}
+.chcard.missing .chcard-icon{background:#FFE5E5;color:#D70015;}
 .chcard-body{min-width:0;flex:1;}
 .chcard-top{display:flex;align-items:baseline;gap:4px;}
 .chcard-arrow{display:none;}
@@ -99,6 +101,7 @@ input[type=file]{display:none;}
 .chcard.amt .chcard-sub{color:#C77700;}
 .chcard.cost .chcard-sub{color:#C7362B;}
 .chcard.manual .chcard-sub{color:#7C6FE0;}
+.chcard.missing .chcard-sub{color:#D70015;}
 .chcard-sub.empty{color:#B9BEC7!important;}
 
 /* 인라인 변동 리포트 */
@@ -323,6 +326,14 @@ table.report td:first-child,table.report th:first-child{width:105px;min-width:10
         <div class="chcard-sub empty" id="cost-sub">비교 데이터 없음</div>
       </div>
     </div>
+    <div class="chcard missing" id="chcard-missing" onclick="toggleChangeReport('missing')" style="display:none;">
+      <div class="chcard-icon"><svg viewBox="0 0 24 24" fill="none" width="15" height="15"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="chcard-body">
+        <div class="chcard-top"><span class="chcard-count"><span id="missing-count">0</span><span class="unit">건</span></span></div>
+        <div class="chcard-label">⚠ 확인 필요 (취소표시 없이 사라짐)</div>
+        <div class="chcard-sub empty" id="missing-sub">없음</div>
+      </div>
+    </div>
     <div class="chcard manual" id="chcard-manual" onclick="toggleChangeReport('manual')">
       <div class="chcard-icon"><svg viewBox="0 0 24 24" fill="none" width="15" height="15"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
       <div class="chcard-body">
@@ -449,6 +460,7 @@ table.report td:first-child,table.report th:first-child{width:105px;min-width:10
       <button class="mm-tab" id="mm-tab-transfer" onclick="switchSettingsTab('transfer')">이관규칙</button>
       <button class="mm-tab" id="mm-tab-brand" onclick="switchSettingsTab('brand')">브랜드</button>
       <button class="mm-tab" id="mm-tab-mapping" onclick="switchSettingsTab('mapping')">브랜드매핑</button>
+      <button class="mm-tab" id="mm-tab-threshold" onclick="switchSettingsTab('threshold')">기준값</button>
       <button class="mm-tab" id="mm-tab-admin" onclick="switchSettingsTab('admin')" style="color:#D70015;">관리자</button>
     </div>
     <div class="mm-body">
@@ -491,6 +503,13 @@ table.report td:first-child,table.report th:first-child{width:105px;min-width:10
         <div style="font-size:11px;color:#8E8E93;margin-bottom:10px;line-height:1.5;">"3.제조사별 상세" 표에서 제조업체 원본값을 어느 브랜드로 모을지 정해요. 총매출/담당자매출에는 영향 없어요.<br>브랜드 옆 입력칸에 원본값 넣고 +를 누르면 합쳐지고, 이미 합쳐진 값의 ×를 누르면 그 브랜드표에서만 빠져요(총매출엔 그대로 남아요).</div>
         <div id="mr-unclassified-hint" style="display:none;background:#FFF4E0;border:1px solid #FFD98E;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:11px;color:#7A4E00;"></div>
         <div id="mr-cards"></div>
+      </div>
+      <div id="mm-panel-threshold" style="display:none;">
+        <div style="font-size:11px;color:#8E8E93;margin-bottom:14px;line-height:1.5;">1차→2차 비교 시 "발주단가 변동" 카드로 잡아줄 기준액이에요. 개당 이 금액 이상 바뀌면 변동 리포트에 표시돼요.<br>예전엔 코드에 10만원이 고정으로 박혀있었는데, 이제 여기서 바로 바꿀 수 있어요.</div>
+        <div class="mm-add-col" style="max-width:260px;">
+          <span class="mm-add-lbl">발주단가 변동 기준액 (개당, 원)</span>
+          <input type="number" class="mm-add-inp" id="th-cost-change" min="0" step="1000" style="width:100%;">
+        </div>
       </div>
       <div id="mm-panel-admin" style="display:none;">
         <div style="background:#FFEBE9;border:1px solid #FFC7C2;border-radius:10px;padding:14px;margin-bottom:10px;">
@@ -822,18 +841,53 @@ function applyManagers(rows){
 
 let currentMonth='';
 let state={first:null,second:null};
-let changeData={changeEvents:[],unmatched:[],costChange:[]};
+let changeData={changeEvents:[],unmatched:[],costChange:[],trulyMissing:[]};
+
+// ----- "취소표시 없이 사라진 주문" 확인완료 처리 -----
+// 필요한 Supabase 테이블(최초 1회 SQL Editor에서 생성):
+//   create table missing_order_reviews (
+//     id bigint generated always as identity primary key,
+//     month text not null, sn text not null,
+//     reviewed_by text, note text, reviewed_at timestamptz default now()
+//   );
+//   create unique index on missing_order_reviews(month, sn);
+let reviewedMissingSns = new Set(); // 이번 달에 이미 "확인완료" 처리된 전산No 목록
+async function loadMissingReviews(month){
+  try{
+    const rows = await sb(`missing_order_reviews?month=eq.${encodeURIComponent(month)}&select=sn`);
+    reviewedMissingSns = new Set((rows||[]).map(r=>r.sn));
+  }catch(e){ console.warn('확인완료 목록 로드 실패:', e); reviewedMissingSns = new Set(); }
+}
+async function markMissingReviewed(sn){
+  const note = prompt('메모 (선택, 그냥 확인만 하려면 비워두고 확인 누르세요)\n예: 정상 취소 처리됨 — ERP에서 확인함','');
+  if(note===null) return; // 취소 누름
+  const reviewedBy = (typeof loggedInUser!=='undefined' && loggedInUser) ? loggedInUser : '';
+  try{
+    await sb('missing_order_reviews?on_conflict=month,sn', {
+      method:'POST', prefer:'resolution=merge-duplicates',
+      body:{month:currentMonth, sn, reviewed_by:reviewedBy, note:note||null, reviewed_at:new Date().toISOString()}
+    });
+    reviewedMissingSns.add(sn);
+    renderMissingReport();
+    renderChangeCards(lastMgrDiffArr||[]);
+    showToast('확인 처리했습니다');
+  }catch(e){ showToast('저장 실패: '+e.message); }
+}
+let lastMgrDiffArr = [];
 let reasonMap={};
 let stats1Cache=null;
 // 1차/2차 전체 계산결과(matrix/mStats/total) + 당시 설정 스냅샷 캐시 — 요약표 토글용
 let fullStats1=null,fullStats2=null,cfg1Cache=null,cfg2Cache=null;
 
 function showToast(m,d=2500){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),d);}
+function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function safeParse(val){
   if(val===undefined||val===null||val==='')return 0;
   if(typeof val==='number')return val;
-  let s=String(val);
-  let neg=s.includes('-')||(s.includes('(')&&s.includes(')'));
+  let s=String(val).trim();
+  // 음수 판정: 문자열 "맨 앞"이 -인 경우, 또는 전체가 (숫자) 괄호형식인 경우만 음수로 본다.
+  // (예전엔 s.includes('-')라서 문자열 아무 위치에 -가 있기만 해도 음수로 잘못 판정될 수 있었음)
+  let neg = /^-/.test(s) || /^\(.*\)$/.test(s);
   s=s.replace(/[^0-9.]/g,'');
   if(s==='')return 0;
   let n=parseFloat(s);
@@ -863,7 +917,7 @@ function computeStats(data,cfg){
 
   data.forEach(row=>{
     let amount=0,cost=0,qty=1,rowCostTotal=0;
-    let clientRaw='',managerRaw='',itemCodeRaw='',bRawRaw='',categoryRaw='';
+    let clientRaw='',managerRaw='',itemCodeRaw='',itemNameRaw='',bRawRaw='',categoryRaw='';
     for(let key in row){
       let ck=key.replace(/\s+/g,'');
       if(ck==='수주합계'||ck==='수주금액'||ck==='매출액')amount=safeParse(row[key]);
@@ -873,9 +927,13 @@ function computeStats(data,cfg){
       if(ck==='발주처'||ck==='거래처')clientRaw=String(row[key]||'').trim();
       if(ck==='수주자'||ck==='담당자')managerRaw=String(row[key]||'').trim();
       if(ck==='품명코드'||ck==='제품코드')itemCodeRaw=String(row[key]||'').trim();
+      if(ck==='품명')itemNameRaw=String(row[key]||'').trim();
       if(ck==='제조업체'||ck==='브랜드')bRawRaw=String(row[key]||'').trim();
       if(ck==='품명분류'||ck==='분류')categoryRaw=String(row[key]||'').trim();
     }
+    // 죽은 라인 필터: 수주자만 덜렁 있고 품명코드·품명이 둘 다 빈 행은 ERP 등록 실수로 보고 집계에서 제외.
+    // (품명코드만, 혹은 품명만 비어있는 정상 케이스는 그대로 살려둠 — 둘 다 없을 때만 "죽은 라인"으로 간주)
+    if(!itemCodeRaw && !itemNameRaw) return;
     if(rowCostTotal===0&&cost!==0)rowCostTotal=cost*qty;
 
     // 이관 규칙(퇴사자→담당자)이 걸리는 이름은 제외리스트보다 먼저 체크 (제외되지 않고 이관됨)
@@ -1172,6 +1230,8 @@ function parseAllRows(data){
       if(ck==='참조사항')ref=String(row[key]||'').trim();
     }
     if(!sn||sn==='*')return;
+    // 죽은 라인 필터: 수주자만 덜렁 있고 품명코드·품명이 둘 다 빈 행은 ERP 등록 실수로 보고 제외 (computeStats와 동일 기준)
+    if(!itemCode && !itemName)return;
     if(costTotal===0&&cost!==0)costTotal=cost*qty;
     // 담당자 표시명 변환
     let mName='';
@@ -1214,6 +1274,11 @@ function computeChanges(){
   Object.keys(d1n).forEach(sn=>{
     if(!d2n[sn]&&d2cancelSn.has(sn)){const e=ev(sn);e.types.add('완전취소');e.a2=0;e.q2=0;}
   });
+  // ⚠ 확인 필요: 1차 정상 → 2차에서 정상 목록에도, 취소/반품 목록에도 전혀 안 잡히는 경우.
+  // 취소 처리를 하면서 취소표시를 안 남기고 그냥 행을 지워버린 실수일 수 있어 별도로 모아둠.
+  const trulyMissing = Object.keys(d1n)
+    .filter(sn => !d2n[sn] && !d2cancelSn.has(sn))
+    .map(sn => { const r=d1n[sn]; return {sn, manager:r.manager||'', customer:r.orderCust||'', itemName:r.itemName||'', itemCode:r.itemCode||'', date:r.date||'', qty:r.qty||0, amount:r.amount||0}; });
   // [유형2,3] 수량/금액 변경 (1차 정상 → 2차 정상)
   Object.keys(d1n).forEach(sn=>{
     if(d2n[sn]){
@@ -1247,7 +1312,7 @@ function computeChanges(){
   Object.keys(d1n).forEach(sn=>{
     if(d2n[sn]){
       const c1=d1n[sn].cost,c2=d2n[sn].cost;
-      if(Math.abs(c2-c1)>=100000){
+      if(Math.abs(c2-c1)>=REPORT_CONFIG.cost_change_threshold){
         costChange.push({...d1n[sn],
           first_cost:c1,second_cost:c2,cost_diff:c2-c1,
           first_total:d1n[sn].costTotal,second_total:d2n[sn].costTotal,total_diff:d2n[sn].costTotal-d1n[sn].costTotal});
@@ -1261,7 +1326,7 @@ function computeChanges(){
     amtDiff:(e.a2!==null?e.a2-e.a1:0)
   }));
 
-  return {changeEvents,unmatched,costChange};
+  return {changeEvents,unmatched,costChange,trulyMissing};
 }
 
 // 담당자 매출 변동
@@ -1321,7 +1386,9 @@ function processFile(type,file){
         const stats2=process(data,cfg,2);
         updateReportTitle('2차 (미저장 미리보기)');
         changeData=computeChanges();
+        await loadMissingReviews(currentMonth);
         const mgrDiff=computeMgrDiffFromStats(stats1Cache,stats2);
+        lastMgrDiffArr=mgrDiff;
         renderChangeCards(mgrDiff);
         await loadReasons();
         renderChangeCards(mgrDiff);
@@ -1391,6 +1458,7 @@ function updateReportTitle(cycle){
 }
 
 function renderChangeCards(mgrDiff){
+  lastMgrDiffArr = mgrDiff||[];
   const evCount=changeData.changeEvents.length+changeData.unmatched.length;
   const costCount=changeData.costChange.length;
   document.getElementById('amt-count').textContent=evCount;
@@ -1403,6 +1471,20 @@ function renderChangeCards(mgrDiff){
   const costSub=document.getElementById('cost-sub');
   if(costCount>0){const totalDiff=changeData.costChange.reduce((s,r)=>s+r.total_diff,0);costSub.textContent=`총액 차이 ${totalDiff>=0?'+':''}${fmtWon(totalDiff)}원`;costSub.className='chcard-sub';}
   else{costSub.textContent='변동 없음';costSub.className='chcard-sub empty';}
+  // "취소표시 없이 사라짐" — 이미 확인완료 처리된 건은 빼고 셈
+  const missingList=(changeData.trulyMissing||[]).filter(m=>!reviewedMissingSns.has(m.sn));
+  const missingCard=document.getElementById('chcard-missing');
+  const missingCount=missingList.length;
+  document.getElementById('missing-count').textContent=missingCount;
+  const missingSub=document.getElementById('missing-sub');
+  if(missingCount>0){
+    missingCard.style.display='flex';
+    missingSub.textContent='확인 필요';missingSub.className='chcard-sub';
+  }else{
+    // 0건이면 카드 자체를 숨김 — 평소엔 조용히 있다가 문제가 생길 때만 눈에 띄도록
+    missingCard.style.display='none';
+    if(currentReportType==='missing') closeChangeReport();
+  }
   const mdCard=document.getElementById('mgr-diff-card');
   if(mgrDiff.length>0){
     mdCard.style.display='block';
@@ -1420,6 +1502,7 @@ function toggleChangeReport(type){
   document.getElementById('chcard-amt').classList.toggle('active',type==='amt');
   document.getElementById('chcard-cost').classList.toggle('active',type==='cost');
   document.getElementById('chcard-manual').classList.toggle('active',type==='manual');
+  document.getElementById('chcard-missing').classList.toggle('active',type==='missing');
   const report=document.getElementById('change-report');
   report.style.display='block';
   if(type==='amt'){
@@ -1428,10 +1511,16 @@ function toggleChangeReport(type){
     document.getElementById('cr-report-btn').style.display='inline-block';
     renderEventReport();
   }else if(type==='cost'){
-    document.getElementById('cr-title').textContent='발주단가 변동 상세 (10만원↑)';
+    document.getElementById('cr-title').textContent=`발주단가 변동 상세 (${fmtWon(REPORT_CONFIG.cost_change_threshold)}원↑)`;
     document.getElementById('cr-save-btn').style.display='inline-block';
     document.getElementById('cr-report-btn').style.display='inline-block';
     renderCostReport();
+  }else if(type==='missing'){
+    document.getElementById('cr-title').textContent='⚠ 확인 필요 — 취소표시 없이 사라진 주문';
+    document.getElementById('cr-save-btn').style.display='none';
+    document.getElementById('cr-edit-btn').style.display='none';
+    document.getElementById('cr-report-btn').style.display='none';
+    renderMissingReport();
   }else{
     document.getElementById('cr-title').textContent='변동건 수기 입력 (월 무관, 전체 누적)';
     document.getElementById('cr-save-btn').style.display='none';
@@ -1447,6 +1536,40 @@ function closeChangeReport(){
   document.getElementById('chcard-amt').classList.remove('active');
   document.getElementById('chcard-cost').classList.remove('active');
   document.getElementById('chcard-manual').classList.remove('active');
+  document.getElementById('chcard-missing').classList.remove('active');
+}
+
+// "⚠ 확인 필요" 목록 렌더 — 각 행에 확인완료 버튼, 확인완료 처리된 건은 안 보임(위쪽에 숨긴 개수 링크로 다시 볼 수 있음)
+function renderMissingReport(){
+  const body=document.getElementById('cr-body');
+  const all=changeData.trulyMissing||[];
+  const visible=all.filter(m=>!reviewedMissingSns.has(m.sn));
+  const hiddenCount=all.length-visible.length;
+  if(!all.length){ body.innerHTML=emptyMsg('취소표시 없이 사라진 주문이 없습니다'); return; }
+  const hiddenLink = hiddenCount>0
+    ? `<div style="margin-bottom:8px;"><a href="#" onclick="showReviewedMissing();return false;" style="font-size:11px;color:#8E8E93;">숨긴 항목 ${hiddenCount}건 보기</a></div>`
+    : '';
+  if(!visible.length){ body.innerHTML=hiddenLink+emptyMsg('전부 확인 완료됐습니다'); return; }
+  body.innerHTML = hiddenLink + `<table class="cr-table"><thead><tr>
+    <th>전산No</th><th>담당자</th><th>수주처</th><th>품명</th><th>수주일</th><th>수량</th><th>금액</th><th></th>
+    </tr></thead><tbody>` +
+    visible.map(m=>`<tr>
+      <td>${esc(m.sn)}</td><td>${esc(m.manager)}</td><td>${esc(m.customer)}</td>
+      <td>${esc(m.itemName||m.itemCode)}</td><td>${esc(m.date)}</td>
+      <td style="text-align:right;">${m.qty}</td><td style="text-align:right;">${fmtWon(m.amount)}원</td>
+      <td><button class="mm-add-btn" style="padding:4px 10px;font-size:11px;" onclick="markMissingReviewed('${m.sn}')">확인완료</button></td>
+    </tr>`).join('') + `</tbody></table>`;
+}
+async function showReviewedMissing(){
+  try{
+    const rows = await sb(`missing_order_reviews?month=eq.${encodeURIComponent(currentMonth)}&select=sn,reviewed_by,note,reviewed_at&order=reviewed_at.desc`);
+    if(!rows || !rows.length){ showToast('확인완료 기록이 없습니다'); return; }
+    const body=document.getElementById('cr-body');
+    body.innerHTML = `<div style="margin-bottom:8px;"><a href="#" onclick="renderMissingReport();return false;" style="font-size:11px;color:#0A84FF;">← 목록으로</a></div>` +
+      `<table class="cr-table"><thead><tr><th>전산No</th><th>확인자</th><th>메모</th><th>확인일시</th></tr></thead><tbody>` +
+      rows.map(r=>`<tr><td>${esc(r.sn)}</td><td>${esc(r.reviewed_by||'-')}</td><td>${esc(r.note||'-')}</td><td>${new Date(r.reviewed_at).toLocaleString('ko-KR')}</td></tr>`).join('') +
+      `</tbody></table>`;
+  }catch(e){ showToast('조회 실패: '+e.message); }
 }
 
 function renderEventReport(){
@@ -1937,7 +2060,9 @@ async function restoreMonth(){
     updateReportTitle('2차');
     if(state.first){
       changeData=computeChanges();
+      await loadMissingReviews(currentMonth);
       const mgrDiff=computeMgrDiffFromStats(stats1Cache,stats2);
+      lastMgrDiffArr=mgrDiff;
       await loadReasons();
       renderChangeCards(mgrDiff);
       updateIsland('second');
@@ -2022,7 +2147,7 @@ function openMgrModal(){
 function closeMgrModal(){document.getElementById('mgr-modal').classList.remove('on');document.getElementById('mm-raw').value='';document.getElementById('mm-disp').value='';}
 function switchSettingsTab(tab){
   activeSettingsTab=tab;
-  ['mgr','transfer','brand','mapping','admin'].forEach(t=>{
+  ['mgr','transfer','brand','mapping','threshold','admin'].forEach(t=>{
     document.getElementById('mm-tab-'+t).classList.toggle('on',t===tab);
     document.getElementById('mm-panel-'+t).style.display=(t===tab)?'block':'none';
   });
@@ -2032,12 +2157,45 @@ function switchSettingsTab(tab){
     sel.innerHTML=document.getElementById('month-sel').innerHTML;
     document.getElementById('admin-del-pw').value='';
   }
+  if(tab==='threshold'){
+    document.getElementById('th-cost-change').value = REPORT_CONFIG.cost_change_threshold;
+  }
 }
 async function saveCurrentSettingsTab(){
   if(activeSettingsTab==='mgr')await saveManagers();
   else if(activeSettingsTab==='transfer')await saveTransfers();
   else if(activeSettingsTab==='brand')await saveBrands();
   else if(activeSettingsTab==='mapping')await saveMappingRules();
+  else if(activeSettingsTab==='threshold')await saveReportConfig();
+}
+
+// ----- 리포트 기준값 설정 (발주단가 변동 기준액 등, key-value로 확장 가능) -----
+// 필요한 Supabase 테이블(최초 1회 SQL Editor에서 생성):
+//   create table report_config (key text primary key, value jsonb, updated_at timestamptz);
+const DEFAULT_REPORT_CONFIG = { cost_change_threshold: 100000 };
+let REPORT_CONFIG = { ...DEFAULT_REPORT_CONFIG };
+async function loadReportConfig(){
+  try{
+    const rows = await sb('report_config?key=eq.cost_change_threshold&select=value');
+    if(rows && rows.length && rows[0].value!=null){
+      const v = Number(rows[0].value);
+      REPORT_CONFIG.cost_change_threshold = Number.isFinite(v) ? v : DEFAULT_REPORT_CONFIG.cost_change_threshold;
+    }
+  }catch(e){ console.warn('기준값 설정 로드 실패, 기본값(10만원) 사용:', e); }
+}
+async function saveReportConfig(){
+  const raw = document.getElementById('th-cost-change').value;
+  const v = Number(raw);
+  if(!Number.isFinite(v) || v<0){ showToast('0 이상의 숫자를 입력해주세요'); return; }
+  try{
+    await sb('report_config?on_conflict=key', {
+      method:'POST', prefer:'resolution=merge-duplicates',
+      body:{key:'cost_change_threshold', value:v, updated_at:new Date().toISOString()}
+    });
+    REPORT_CONFIG.cost_change_threshold = v;
+    showToast('기준값이 저장되었습니다');
+    closeMgrModal();
+  }catch(e){ showToast('저장 실패: '+e.message); }
 }
 
 // ----- 관리자: 월 단위 완전 삭제 (테스트/오저장 정리 전용, 암호 보호) -----
@@ -2297,7 +2455,7 @@ async function doSave(){
   }
 }
 
-(async()=>{initMonthSelect();await loadManagers();await loadBrandSettings();await loadManagerTransfers();await loadMappingRules();await restoreMonth();refreshManualCount();})();
+(async()=>{initMonthSelect();await loadManagers();await loadBrandSettings();await loadManagerTransfers();await loadMappingRules();await loadReportConfig();await restoreMonth();refreshManualCount();})();
 </script>
 </body>
 </html>
