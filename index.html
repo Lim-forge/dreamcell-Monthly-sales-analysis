@@ -578,8 +578,8 @@ table.report td:first-child,table.report th:first-child{width:105px;min-width:10
 <div id="toast"></div>
 
 <script>
-const SB_URL='https://fpqwdwmcjwcjvuwxkdop.supabase.co';
-const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZwcXdkd21jandjanZ1d3hrZG9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYyMzU3MTYsImV4cCI6MjEwMTgxMTcxNn0.RN5oUfgTwPh2-xdx5PaWOmveFBkYnwJJie28Wahujjk';
+const SB_URL='https://uvplpljddxqojiekbxjg.supabase.co'; // ★ 2026-09 Supabase 프로젝트 통합: dreamcell-Monthly-sales-analysis → dreamcell-uploader로 이전
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV2cGxwbGpkZHhxb2ppZWtieGpnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYyNDgxODMsImV4cCI6MjEwMTgyNDE4M30.rc_5JRDCrUDE8a1w3LYZbbyUYT1TAyFkQT_mxFKA8Zg';
 async function sb(path,opts={}){
   const{method='GET',body,prefer}=opts;
   const h={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'};
@@ -590,8 +590,8 @@ async function sb(path,opts={}){
 }
 
 // ── 이슈모니터 프로젝트 연결 (수주취소·변경건 업로드용, 월매출연산기 DB와 별개) ──
-const IM_URL='https://fhlowhfqgmjnmzgvmjsi.supabase.co';
-const IM_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobG93aGZxZ21qbm16Z3ZtanNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5ODU2NDgsImV4cCI6MjEwMTU2MTY0OH0.eW5_u_52wxD9UBPo_FzDgs6CqKqzTZPZO_j703gj1ps';
+const IM_URL='https://uvplpljddxqojiekbxjg.supabase.co'; // ★ 2026-09 Supabase 프로젝트 통합: dreamcell-report → dreamcell-uploader로 이전 (이제 SB_URL과 동일 프로젝트)
+const IM_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV2cGxwbGpkZHhxb2ppZWtieGpnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYyNDgxODMsImV4cCI6MjEwMTgyNDE4M30.rc_5JRDCrUDE8a1w3LYZbbyUYT1TAyFkQT_mxFKA8Zg';
 async function sbIM(path,opts={}){
   const{method='GET',body,prefer}=opts;
   const h={'apikey':IM_KEY,'Authorization':'Bearer '+IM_KEY,'Content-Type':'application/json'};
