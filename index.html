@@ -205,6 +205,11 @@ table.report td:first-child,table.report th:first-child{width:105px;min-width:10
 .mm-list{display:flex;flex-direction:column;gap:6px;margin-bottom:16px;}
 .mm-item{display:flex;align-items:center;gap:10px;padding:9px 12px;background:#F9F9FB;border-radius:10px;}
 .mm-order{font-size:11px;color:#C7C7CC;width:18px;text-align:center;}
+.mm-grip{width:14px;flex:none;text-align:center;font-size:14px;line-height:1;color:#C7C7CC;cursor:grab;user-select:none;letter-spacing:-2px;}
+.mm-grip:hover{color:#8E8E93;}
+.mm-item.mm-dragging{opacity:.35;}
+.mm-item.mm-drop-before{box-shadow:0 -2px 0 #0A84FF;}
+.mm-item.mm-drop-after{box-shadow:0 2px 0 #0A84FF;}
 .mm-raw{font-size:12px;color:#8E8E93;flex:1;}
 .mm-disp{font-size:13px;font-weight:600;flex:1;}
 .mm-del{padding:4px 10px;border:none;border-radius:8px;background:#FFEBE9;color:#D70015;font-size:11px;font-weight:600;cursor:pointer;}
@@ -593,7 +598,7 @@ async function sb(path,opts={}){
 // 전체 삭제 후 재입력 방식은 DB 안전장치(조건 없는 DELETE 차단)에 막히고, 입력 단계에서 실패하면 데이터가 비는 문제가 있어
 // 1) 있는 행은 수정, 없는 행은 추가 → 2) 목록에서 빠진 행만 삭제 순서로 처리한다. 1번이 실패하면 기존 데이터는 그대로 남는다.
 // keyCol: 행을 구분하는 컬럼 (manager_settings=raw_name, brand_settings=brand_name, manager_transfers=from_raw_name, brand_mapping_rules=id)
-// pick: 저장할 컬럼만 골라 정리하는 함수 (DB에 없는 컬럼이 섞이면 저장이 거부되므로)
+// pick: 저장할 컬럼만 골라 정리하는 함수 (DB에 없는 컬럼이 섞이면 저장이 거부되므로). 두 번째 인자로 목록 위치를 받는다
 async function saveSettingRows(table,keyCol,rows,pick){
   const clean=rows.map(pick);
   const keyed=clean.filter(r=>r[keyCol]!=null);
@@ -2239,6 +2244,7 @@ function renderMgrList(){
   document.getElementById('mm-list').innerHTML=tempManagers.map((m,i)=>{
     if(i===mgrEditingIdx){
       return `<div class="mm-item">
+        <span class="mm-grip"></span>
         <span class="mm-order">${i+1}</span>
         <span class="mm-raw">${m.raw_name}</span>
         <input class="mm-add-inp" id="mm-edit-${i}" value="${m.display_name}" style="flex:1;">
@@ -2246,7 +2252,10 @@ function renderMgrList(){
         <button class="mm-del" onclick="mgrEditingIdx=null;renderMgrList();">취소</button>
       </div>`;
     }
-    return `<div class="mm-item" style="${m.visible===false?'opacity:.45;':''}">
+    return `<div class="mm-item" style="${m.visible===false?'opacity:.45;':''}" draggable="true"
+      ondragstart="mgrDragStart(event,${i})" ondragover="mgrDragOver(event)" ondragleave="mgrDragLeave(event)"
+      ondrop="mgrDrop(event,${i})" ondragend="mgrDragEnd()">
+      <span class="mm-grip" title="끌어서 순서 변경" onmousedown="mgrDragArmed=true">⋮⋮</span>
       <span class="mm-order">${i+1}</span>
       <span class="mm-raw">${m.raw_name}</span>
       <span class="mm-disp">${m.display_name}${m.visible===false?' <span style="font-size:10px;color:#8E8E93;">(숨김)</span>':''}</span>
@@ -2255,6 +2264,54 @@ function renderMgrList(){
     </div>`;
   }).join('');
 }
+// ── 담당자 순서 변경 (끌어서 이동) ──
+// 순서 번호(sort_order)는 목록 위치 그대로 저장되고, 보고서의 담당자 열 순서가 이 번호를 따른다.
+// 줄 전체가 아니라 왼쪽 손잡이(⋮⋮)를 잡았을 때만 끌리게 해서 수정·숨김 버튼을 누를 때 순서가 바뀌는 실수를 막는다.
+let mgrDragFrom=null;       // 끌고 있는 담당자의 목록 위치
+let mgrDragArmed=false;     // 손잡이를 잡은 상태인지
+document.addEventListener('mouseup',()=>{mgrDragArmed=false;});
+
+function mgrDragStart(e,i){
+  if(!mgrDragArmed){e.preventDefault();return;}
+  mgrDragFrom=i;
+  e.dataTransfer.effectAllowed='move';
+  e.dataTransfer.setData('text/plain',String(i)); // Firefox는 데이터가 없으면 끌기가 시작되지 않음
+  e.currentTarget.classList.add('mm-dragging');
+}
+function mgrDragClear(){
+  document.querySelectorAll('#mm-list .mm-item').forEach(el=>el.classList.remove('mm-drop-before','mm-drop-after'));
+}
+// 마우스가 줄의 위쪽 절반이면 그 줄 앞에, 아래쪽 절반이면 뒤에 놓는 것으로 보고 파란 선으로 표시
+function mgrDropAfter(e){
+  const r=e.currentTarget.getBoundingClientRect();
+  return e.clientY>r.top+r.height/2;
+}
+function mgrDragOver(e){
+  if(mgrDragFrom===null)return;
+  e.preventDefault();
+  mgrDragClear();
+  e.currentTarget.classList.add(mgrDropAfter(e)?'mm-drop-after':'mm-drop-before');
+}
+function mgrDragLeave(e){
+  e.currentTarget.classList.remove('mm-drop-before','mm-drop-after');
+}
+function mgrDrop(e,i){
+  if(mgrDragFrom===null)return;
+  e.preventDefault();
+  let to=i+(mgrDropAfter(e)?1:0);
+  const from=mgrDragFrom;
+  mgrDragFrom=null;
+  const [moved]=tempManagers.splice(from,1);
+  if(from<to)to--; // 끌어낸 자리만큼 뒤쪽 위치가 한 칸 당겨짐
+  tempManagers.splice(to,0,moved);
+  renderMgrList();
+}
+function mgrDragEnd(){
+  mgrDragFrom=null;mgrDragArmed=false;
+  mgrDragClear();
+  document.querySelectorAll('#mm-list .mm-dragging').forEach(el=>el.classList.remove('mm-dragging'));
+}
+
 function saveManagerEdit(i){
   const val=document.getElementById('mm-edit-'+i).value.trim();
   if(!val){showToast('표시 이름을 입력해주세요');return;}
@@ -2274,7 +2331,7 @@ function addManager(){
 async function saveManagers(){
   try{
     showToast('저장 중...',3000);
-    const saved=await saveSettingRows('manager_settings','raw_name',tempManagers,m=>({raw_name:m.raw_name,display_name:m.display_name,sort_order:m.sort_order||0,visible:m.visible!==false}));
+    const saved=await saveSettingRows('manager_settings','raw_name',tempManagers,(m,pos)=>({raw_name:m.raw_name,display_name:m.display_name,sort_order:pos,visible:m.visible!==false}));
     saved.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
     applyManagers(saved);closeMgrModal();showToast('담당자 설정이 저장되었습니다');
   }catch(e){showToast('저장 실패: '+e.message);}
