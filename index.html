@@ -589,6 +589,24 @@ async function sb(path,opts={}){
   const t=await r.text();return t?JSON.parse(t):null;
 }
 
+// 설정 테이블 저장 공통 함수
+// 전체 삭제 후 재입력 방식은 DB 안전장치(조건 없는 DELETE 차단)에 막히고, 입력 단계에서 실패하면 데이터가 비는 문제가 있어
+// 1) 있는 행은 수정, 없는 행은 추가 → 2) 목록에서 빠진 행만 삭제 순서로 처리한다. 1번이 실패하면 기존 데이터는 그대로 남는다.
+// keyCol: 행을 구분하는 컬럼 (manager_settings=raw_name, brand_settings=brand_name, manager_transfers=from_raw_name, brand_mapping_rules=id)
+// pick: 저장할 컬럼만 골라 정리하는 함수 (DB에 없는 컬럼이 섞이면 저장이 거부되므로)
+async function saveSettingRows(table,keyCol,rows,pick){
+  const clean=rows.map(pick);
+  const keyed=clean.filter(r=>r[keyCol]!=null);
+  const fresh=clean.filter(r=>r[keyCol]==null);
+  let saved=[];
+  if(keyed.length) saved=saved.concat(await sb(`${table}?on_conflict=${keyCol}`,{method:'POST',prefer:'resolution=merge-duplicates,return=representation',body:keyed})||[]);
+  if(fresh.length) saved=saved.concat(await sb(table,{method:'POST',prefer:'return=representation',body:fresh})||[]);
+  const keep=saved.map(r=>'"'+String(r[keyCol]).replace(/"/g,'\\"')+'"');
+  const cond=keep.length?`${keyCol}=not.in.(${keep.join(',')})`:`${keyCol}=not.is.null`;
+  await sb(`${table}?${cond}`,{method:'DELETE'});
+  return saved;
+}
+
 // ── 이슈모니터 프로젝트 연결 (수주취소·변경건 업로드용, 월매출연산기 DB와 별개) ──
 const IM_URL='https://uvplpljddxqojiekbxjg.supabase.co'; // ★ 2026-09 Supabase 프로젝트 통합: dreamcell-report → dreamcell-uploader로 이전 (이제 SB_URL과 동일 프로젝트)
 const IM_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV2cGxwbGpkZHhxb2ppZWtieGpnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYyNDgxODMsImV4cCI6MjEwMTgyNDE4M30.rc_5JRDCrUDE8a1w3LYZbbyUYT1TAyFkQT_mxFKA8Zg';
@@ -1197,10 +1215,9 @@ function removeMappingRuleByIdx(idx){tempMappingRules.splice(idx,1);renderMappin
 async function saveMappingRules(){
   try{
     showToast('저장 중...',3000);
-    await sb('brand_mapping_rules',{method:'DELETE'});
-    const body=tempMappingRules.map(({id,...r})=>r);
-    if(body.length)await sb('brand_mapping_rules',{method:'POST',prefer:'resolution=merge-duplicates',body});
-    BRAND_MAPPING_RULES=JSON.parse(JSON.stringify(tempMappingRules));
+    const saved=await saveSettingRows('brand_mapping_rules','id',tempMappingRules,r=>({id:r.id,target_brand:r.target_brand,field1:r.field1||null,match_type1:r.match_type1||null,value1:r.value1||null,field2:r.field2||null,match_type2:r.match_type2||null,value2:r.value2||null,priority:r.priority||0,active:r.active!==false,is_system:!!r.is_system}));
+    saved.sort((x,y)=>(x.priority||0)-(y.priority||0));
+    BRAND_MAPPING_RULES=saved;
     closeMgrModal();
     showToast('매핑 규칙이 저장되었습니다. 다음 계산부터 적용돼요');
   }catch(e){showToast('저장 실패: '+e.message);}
@@ -2257,9 +2274,9 @@ function addManager(){
 async function saveManagers(){
   try{
     showToast('저장 중...',3000);
-    await sb('manager_settings',{method:'DELETE'});
-    if(tempManagers.length>0)await sb('manager_settings',{method:'POST',prefer:'resolution=merge-duplicates',body:tempManagers});
-    applyManagers(tempManagers);closeMgrModal();showToast('담당자 설정이 저장되었습니다');
+    const saved=await saveSettingRows('manager_settings','raw_name',tempManagers,m=>({raw_name:m.raw_name,display_name:m.display_name,sort_order:m.sort_order||0,visible:m.visible!==false}));
+    saved.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
+    applyManagers(saved);closeMgrModal();showToast('담당자 설정이 저장되었습니다');
   }catch(e){showToast('저장 실패: '+e.message);}
 }
 
@@ -2283,10 +2300,8 @@ function removeTransfer(i){tempTransfers.splice(i,1);renderTransferList();}
 async function saveTransfers(){
   try{
     showToast('저장 중...',3000);
-    await sb('manager_transfers',{method:'DELETE'});
-    const body=tempTransfers.map(({id,...r})=>r);
-    if(body.length)await sb('manager_transfers',{method:'POST',prefer:'resolution=merge-duplicates',body});
-    MANAGER_TRANSFERS=JSON.parse(JSON.stringify(tempTransfers));closeMgrModal();showToast('이관 규칙이 저장되었습니다');
+    const saved=await saveSettingRows('manager_transfers','from_raw_name',tempTransfers,t=>({from_raw_name:t.from_raw_name,to_display_name:t.to_display_name,display_mode:t.display_mode||'merged'}));
+    MANAGER_TRANSFERS=saved;closeMgrModal();showToast('이관 규칙이 저장되었습니다');
   }catch(e){showToast('저장 실패: '+e.message);}
 }
 
@@ -2336,10 +2351,9 @@ function addBrand(){
 async function saveBrands(){
   try{
     showToast('저장 중...',3000);
-    await sb('brand_settings',{method:'DELETE'});
-    const body=tempBrands.map(({id,...r})=>r);
-    if(body.length)await sb('brand_settings',{method:'POST',prefer:'resolution=merge-duplicates',body});
-    BRAND_CFG=JSON.parse(JSON.stringify(tempBrands));closeMgrModal();showToast('브랜드 설정이 저장되었습니다');
+    const saved=await saveSettingRows('brand_settings','brand_name',tempBrands,b=>({brand_name:b.brand_name,category:b.category,is_core:!!b.is_core,sort_order:b.sort_order||0,visible:b.visible!==false}));
+    saved.sort((x,y)=>x.category.localeCompare(y.category)||(x.sort_order||0)-(y.sort_order||0));
+    BRAND_CFG=saved;closeMgrModal();showToast('브랜드 설정이 저장되었습니다');
   }catch(e){showToast('저장 실패: '+e.message);}
 }
 
